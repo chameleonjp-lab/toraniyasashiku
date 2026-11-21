@@ -1,7 +1,10 @@
 {
   "repository": "chameleonjp-lab/toraniyasashiku",
-  "runtimeFiles": ["index.html"],
-  "runtimeSHA256": "ec37dd50bf36245eb45d82856a8bfb0667b58c52c4d8c753c300a0a9793f4419",
+  "runtimeFiles": [
+    "index.html",
+    "social-card-677e9d04.jpg"
+  ],
+  "runtimeSHA256": "3b249cd3c72a49f852e39ebd874a486eefd25a57890e6ce5e1cf6919f6b64a59",
   "inlineSources": {
     "tora-client-core": "client-core.cjs",
     "tora-audio": "audio.cjs",
@@ -10,9 +13,17 @@
     "normal-score-ack8": "normal-score-ack8.js",
     "tora-catalog": "locales.json"
   },
-  "externalRuntime": ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"],
-  "thumbnail": {"status": "pending", "reason": "An actual-game screenshot and social metadata will be reviewed after publication. No fabricated image is declared."},
-  "canonicalURL": "https://chameleonjp.codeberg.page/torani_yasashiku/",
-  "canonicalSwitch": "Only after the owner merges, Pages publishes and the actual new game URL is verified.",
+  "externalRuntime": [
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+  ],
+  "thumbnail": {
+    "status": "candidate",
+    "file": "social-card-677e9d04.jpg",
+    "sha256": "677e9d044899f5517b7ad1c1b629f83411da7e3a1bde9b28c4c6336ae3c27ef9",
+    "width": 1200,
+    "height": 630
+  },
+  "canonicalURL": "https://chameleonjp-lab.github.io/toraniyasashiku/",
+  "canonicalSwitch": "Lab link switch follows verification of the GitHub Pages thumbnail after the game PR is merged.",
   "deployment": "No workflow is added. The owner must confirm the existing Pages source and publication settings before merging."
 }

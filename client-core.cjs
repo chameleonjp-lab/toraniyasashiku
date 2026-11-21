@@ -13,7 +13,7 @@
     ['id','Bahasa Indonesia','id-ID'],['tr','Türkçe','tr-TR'],
     ['vi','Tiếng Việt','vi-VN'],['th','ไทย','th-TH']
   ].map(Object.freeze));
-  const publicUrl = 'https://chameleonjp.codeberg.page/torani_yasashiku/';
+  const publicUrl = 'https://chameleonjp-lab.github.io/toraniyasashiku/';
   const rankingUrl = 'https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=torani_yasashiku';
   const tags = '#虎に優しく #ゲーム制作';
   const messages = Object.freeze({
