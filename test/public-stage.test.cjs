@@ -11,9 +11,9 @@ const html=bytes.toString('utf8');
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'publish-manifest.json'),'utf8'));
 const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
 test('the public candidate preserves the reviewed runtime bytes',()=>{
-  assert.deepEqual(manifest.runtimeFiles,['index.html']);
+  assert.deepEqual(manifest.runtimeFiles,['index.html','social-card-677e9d04.jpg']);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),manifest.runtimeSHA256);
-  assert.equal(manifest.runtimeSHA256,'ec37dd50bf36245eb45d82856a8bfb0667b58c52c4d8c753c300a0a9793f4419');
+  assert.equal(manifest.runtimeSHA256,'3b249cd3c72a49f852e39ebd874a486eefd25a57890e6ce5e1cf6919f6b64a59');
 });
 test('standalone editable sources match the scripts actually included in the page',()=>{
   for(const [id,file] of Object.entries(manifest.inlineSources)){
@@ -40,13 +40,9 @@ test('15 catalogs and unchanged game identity are explicit',()=>{
   assert.ok(html.includes('ranking.html?game=torani_yasashiku'));
   for(const locale of Object.keys(catalog))assert.equal(typeof catalog[locale].boyReaction,'string','localized three-second reward notice');
 });
-test('missing social image is pending, never a declared broken local asset',()=>{
-  const images=[...html.matchAll(/<meta\b[^>]*(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*>/g)];
-  if(images.length===0){assert.equal(manifest.thumbnail.status,'pending');assert.ok(manifest.thumbnail.reason);return;}
-  for(const match of images){
-    const content=/\bcontent=["']([^"']+)["']/.exec(match[0]);assert.ok(content,'declared image must have a nonempty content');
-    assert.ok(!/^(?:https?:)?\/\//.test(content[1]),'remote assets need separate verified publication review');
-    const target=path.resolve(root,content[1]);assert.ok(target.startsWith(root+path.sep),'image must be within the publication root');
-    assert.ok(fs.statSync(target).isFile(),'declared image file must exist');
-  }
+test('review manifest names the exact packaged social image',()=>{
+  assert.equal(manifest.thumbnail.status,'candidate');
+  assert.equal(manifest.thumbnail.file,'social-card-677e9d04.jpg');
+  const image=fs.readFileSync(path.join(root,manifest.thumbnail.file));
+  assert.equal(crypto.createHash('sha256').update(image).digest('hex'),manifest.thumbnail.sha256);
 });

@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const root=path.join(__dirname,'..');
 const entry=path.join(root,'scripts/package-pages.cjs');
-const expected=["index.html"];
+const expected=["social-card-677e9d04.jpg","index.html"];
 if(!fs.existsSync(entry)){
   test('explicit runtime packager is available',()=>assert.fail('missing scripts/package-pages.cjs'));
 }else{
@@ -80,3 +80,20 @@ if(!fs.existsSync(entry)){
     assert.deepEqual(fs.readdirSync(f.output),[]);
   });
 }
+
+
+test('public card has a single canonical and matching static OGP/X; binary is the reviewed JPEG',()=>{
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const head=html.slice(0,html.indexOf('</head>'));
+  assert.deepEqual([...head.matchAll(/<link rel="canonical" href="([^"]+)">/g)].map(m=>m[1]),["https://chameleonjp-lab.github.io/toraniyasashiku/"]);
+  const metadata=[...head.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]+)">/g)].map(m=>m.slice(1,3));
+  const expected={"og:type": "website", "og:url": "https://chameleonjp-lab.github.io/toraniyasashiku/", "og:title": "虎に優しく", "og:description": "落ちてくる虎を、手で受け止めよう。虎に優しくする60秒ミニゲーム。", "og:image": "https://chameleonjp-lab.github.io/toraniyasashiku/social-card-677e9d04.jpg", "og:image:type": "image/jpeg", "og:image:width": "1200", "og:image:height": "630", "og:image:alt": "虎に優しく。茶色の背景に落ちてくる虎、両手と浴槽。", "twitter:card": "summary_large_image", "twitter:title": "虎に優しく", "twitter:description": "落ちてくる虎を、手で受け止めよう。虎に優しくする60秒ミニゲーム。", "twitter:image": "https://chameleonjp-lab.github.io/toraniyasashiku/social-card-677e9d04.jpg", "twitter:image:alt": "虎に優しく。茶色の背景に落ちてくる虎、両手と浴槽。"};
+  assert.equal(metadata.length,Object.keys(expected).length);
+  assert.deepEqual(Object.fromEntries(metadata),expected);
+  const bytes=fs.readFileSync(path.join(root,"social-card-677e9d04.jpg"));
+  assert.equal(bytes.readUInt16BE(0),0xffd8);
+  assert.equal(bytes.readUInt16BE(bytes.length-2),0xffd9);
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),'677e9d044899f5517b7ad1c1b629f83411da7e3a1bde9b28c4c6336ae3c27ef9');
+  assert.equal(html.includes("https://chameleonjp.codeberg.page/torani_yasashiku/"),false,'existing share controls still point to old host');
+  assert.ok(html.includes('ranking.html?game=torani_yasashiku'),'ranking identity unchanged');
+});
