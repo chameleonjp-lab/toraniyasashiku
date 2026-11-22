@@ -13,7 +13,7 @@ const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
 test('the public candidate preserves the reviewed runtime bytes',()=>{
   assert.deepEqual(manifest.runtimeFiles,['index.html','social-card-677e9d04.jpg']);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),manifest.runtimeSHA256);
-  assert.equal(manifest.runtimeSHA256,'532ed96490364079ceb8e07645cb1f3ccc4f3f313fdfee31c8f00edb6e483a33');
+  assert.equal(manifest.runtimeSHA256,'40dd91b2903e4f73cfbdfdead7ebe32afecf44d836979cc8407ee4401977cb18');
 });
 test('standalone editable sources match the scripts actually included in the page',()=>{
   for(const [id,file] of Object.entries(manifest.inlineSources)){

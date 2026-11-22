@@ -2419,13 +2419,39 @@ function wireAudioLifecycle(){
   document.addEventListener("visibilitychange",()=>{if(document.hidden)sound.silence();});
   window.addEventListener("pagehide",()=>sound.silence());
 }
-function wireShareButton(id,screen){
+function showShareCopyFallback(text,label,button){
+    const dialog=document.createElement('dialog');
+    dialog.setAttribute('aria-label',label);
+    dialog.style.width='min(28rem, calc(100vw - 2rem))';
+    const field=document.createElement('textarea');
+    field.setAttribute('aria-label',label);
+    field.value=text;
+    field.readOnly=true;
+    field.rows=7;
+    field.style.boxSizing='border-box';
+    field.style.width='100%';
+    const close=document.createElement('button');
+    close.type='button';
+    const closeLabels={"ja":"閉じる","en":"Close","es":"Cerrar","pt-BR":"Fechar","zh-Hans":"关闭","fr":"Fermer","de":"Schließen","ko":"닫기","ru":"Закрыть","it":"Chiudi","zh-Hant":"關閉","id":"Tutup","tr":"Kapat","vi":"Đóng","th":"ปิด"};
+    close.textContent=closeLabels[currentLocale]||closeLabels.en;
+    close.addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',()=>{
+      dialog.remove();
+      button.focus({preventScroll:true});
+    },{once:true});
+    dialog.append(field,close);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    field.focus({preventScroll:true});
+    field.select();
+  }
+  function wireShareButton(id,screen){
   const button=$(id);
   button.addEventListener("click",ToraClient.createShareAction({
     screen,getScreen:()=>mode,isDisabled:()=>button.disabled,
     getText:()=>ToraClient.shareText({locale:currentLocale,screen,score}),
-    now:()=>Date.now(),openPopup:(url,target)=>window.open(url,target),
-    fallback:text=>window.prompt(translator.t("copyShare"),text)
+    now:()=>Date.now(),openPopup:(url,target)=>{const popup=window.open(url,target);return popup&&!popup.closed?popup:null;},
+    fallback:text=>showShareCopyFallback(text,translator.t("shareFallback"),button)
   }));
 }
 function refreshLanguage(){
