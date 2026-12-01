@@ -31,7 +31,8 @@ function fixture(value){
     high:0,console:{warn(){},error(){}},errorText:()=> 'test rejection',
     sb:{rpc:async()=>{events.rpc++;throw new Error('test stub: no network');}},
     start:()=>events.starts.push({name:context.playerName,participation:context.playParticipation}),
-    setTimeout:()=>{throw new Error('unexpected delayed name gate');}
+    setTimeout(fn, ms){assert.equal(ms, 8000, 'only the ranking read deadline is expected');return Symbol('timer');},
+    clearTimeout(){}
   };
   vm.createContext(context,{codeGeneration:{strings:false,wasm:false}});
   new vm.Script(ackInline[1]+'\n'+['startWithNameGate','submitScoreOnce','loadRankings','finish'].map(declaration).join('\n')).runInContext(context,{timeout:100});
@@ -76,6 +77,7 @@ test('finish then and finally cannot update a new play after its old submission 
 test('ranking responses already in flight cannot replace the next play ranking state',async()=>{
   const {context}=fixture('Bob');context.startWithNameGate();
   const resolves=[];context.sb.rpc=()=>new Promise(done=>resolves.push(done));
+  context.mode='result';
   const request=context.loadRankings();
   context.mode='result';context.playerNameInput.value='';context.startWithNameGate();
   const current={active:'first',best:null,first:null};context.rankState=current;
@@ -125,6 +127,7 @@ test('late score rejection cannot replace the next play receipt',async()=>{
 test('late ranking rejection cannot mutate next play rankings',async()=>{
   const {context}=fixture('Bob');context.startWithNameGate();
   const rejects=[];context.sb.rpc=()=>new Promise((_,fail)=>rejects.push(fail));
+  context.mode='result';
   const request=context.loadRankings();
   context.mode='result';context.playerNameInput.value='';context.startWithNameGate();
   const state={active:'best',best:null,first:null};context.rankState=state;
@@ -142,6 +145,7 @@ test('current named play keeps its existing legacy score and ranking behavior',a
   assert.equal(requests[0].payload.p_score,-3000);
   assert.equal(requests[0].payload.p_game_slug,'torani_yasashiku');
   assert.equal(requests[0].payload.p_client_version,'torani_yasashiku-ranking-v1');
+  context.mode='result';
   await context.loadRankings();
   assert.equal(context.rankState.best.length,0);assert.equal(context.rankState.first.length,0);
   assert.equal(requests.length,3);
@@ -153,4 +157,35 @@ test('finish exposes retirement as boolean presentation state, not a translated 
   await Promise.resolve();await Promise.resolve();await Promise.resolve();
   context.mode='play';context.finish(false,false);assert.equal(context.resultRetired,false);
   await Promise.resolve();await Promise.resolve();await Promise.resolve();
+});
+
+for (const available of ['best', 'first']) test(available+' ranking renders even when its peer requires a timeout and retry', async()=>{
+  const {context}=fixture('');context.mode='result';
+  const requests=[], timers=new Map();
+  context.setTimeout=(fn,ms)=>{assert.equal(ms,8000);const id=Symbol();timers.set(id,fn);return id;};
+  context.clearTimeout=id=>timers.delete(id);
+  context.sb.rpc=(rpc,payload)=>new Promise(resolve=>requests.push({rpc,payload,resolve}));
+  const slow=available==='best'?'first':'best';
+  const expected={best:'get_best_score_ranking',first:'get_first_try_ranking'};
+  const load=context.loadRankings();
+  requests.find(r=>r.rpc===expected[available]).resolve({data:[{rank_no:1}],error:null});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.rankState[available][0].rank_no,1);
+  assert.equal(context.rankState[slow],null);
+  assert.equal(timers.size,1);
+  [...timers.values()][0]();
+  await load;
+  assert.equal(context.rankState.loading,false);
+  assert.equal(context.rankState[slow].error,true);
+  const retry=context.loadRankings(true);
+  assert.equal(requests.length,3);
+  assert.equal(requests[2].rpc,expected[slow]);
+  assert.equal(requests[2].payload.p_limit,30);
+  requests[2].resolve({data:[],error:null});
+  await retry;
+  assert.equal(context.rankState[available][0].rank_no,1);
+  assert.equal(context.rankState[slow].length,0);
+  requests.find(r=>r.rpc===expected[slow]).resolve({data:[{rank_no:99}],error:null});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.rankState[slow].length,0,'late timed-out response must not repaint');
 });
