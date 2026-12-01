@@ -2208,35 +2208,51 @@ async function submitScoreOnce(){
     return false;
   }
 }
-async function loadRankings(){
+async function loadRankings(retry = false){
   const rankingParticipation=playParticipation;
   const active=rankState.active==="first"?"first":"best";
-  rankState={active,best:null,first:null,loading:true};
-  const requestedRankState=rankState;
+  const failed=["best","first"].filter(kind=>rankState[kind]?.error);
+  const retryFailed=retry&&failed.length>0;
+  const kinds=retryFailed?failed:["best","first"];
+  const requestedRankState={
+    active,
+    best:retryFailed&&!failed.includes("best")?rankState.best:null,
+    first:retryFailed&&!failed.includes("first")?rankState.first:null,
+    loading:true
+  };
+  rankState=requestedRankState;
+  const isCurrent=()=>mode==="result"&&playParticipation===rankingParticipation&&rankState===requestedRankState;
   renderRanking();
-  try{
-    if(!sb){
-      const m=supabaseNotReadyText();
-      rankState.best={error:true,message:m};rankState.first={error:true,message:m};
-      console.warn("Supabase not ready:",m);
-      return;
+  const read=async kind=>{
+    if(!sb)return {error:true,message:supabaseNotReadyText()};
+    const rpc=kind==="best"?"get_best_score_ranking":"get_first_try_ranking";
+    const controller=typeof AbortController==="function"?new AbortController():null;
+    let timer;
+    try{
+      const timeout=new Promise((_,reject)=>{
+        timer=setTimeout(()=>{reject(new Error("Ranking read timed out"));controller?.abort();},8000);
+      });
+      const query=sb.rpc(rpc,{p_game_slug:GAME_SLUG,p_limit:30});
+      const request=controller&&typeof query?.abortSignal==="function"?query.abortSignal(controller.signal):query;
+      const response=await Promise.race([request,timeout]);
+      if(response?.error)throw response.error;
+      if(!Array.isArray(response?.data))throw new Error("Invalid ranking response");
+      return response.data;
+    }catch(error){
+      return {error:true,message:errorText(error)};
+    }finally{
+      clearTimeout(timer);
     }
-    const [best,first]=await Promise.all([
-      sb.rpc("get_best_score_ranking",{p_game_slug:GAME_SLUG,p_limit:30}),
-      sb.rpc("get_first_try_ranking",{p_game_slug:GAME_SLUG,p_limit:30})
-    ]);
-    if(playParticipation!==rankingParticipation||rankState!==requestedRankState)return;
-    rankState.best=best.error?{error:true,message:errorText(best.error)}:best.data;
-    rankState.first=first.error?{error:true,message:errorText(first.error)}:first.data;
-    if(best.error)console.error("get_best_score_ranking failed:",best.error);
-    if(first.error)console.error("get_first_try_ranking failed:",first.error);
-  }catch(e){
-    if(playParticipation!==rankingParticipation||rankState!==requestedRankState)return;
-    console.error("ranking load failed:",e);
-    const m=errorText(e);
-    rankState.best={error:true,message:m};rankState.first={error:true,message:m};
+  };
+  try{
+    await Promise.all(kinds.map(async kind=>{
+      const data=await read(kind);
+      if(!isCurrent())return;
+      requestedRankState[kind]=data;
+      renderRanking();
+    }));
   }finally{
-    if(playParticipation===rankingParticipation&&rankState===requestedRankState){
+    if(isCurrent()){
       requestedRankState.loading=false;
       renderRanking();
     }
@@ -2244,7 +2260,7 @@ async function loadRankings(){
 }
 function retryRankingRead(){
   if(mode!=="result"||rankState.loading)return;
-  return loadRankings();
+  return loadRankings(true);
 }
 
 function resize(){const r=app.getBoundingClientRect();W=Math.max(320,Math.floor(r.width));H=Math.max(480,Math.floor(r.height));player.x=clamp(player.x||W/2,0,W);player.y=clamp(player.y||H*.78,0,H);placePlayer()}
