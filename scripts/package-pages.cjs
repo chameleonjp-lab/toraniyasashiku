@@ -23,7 +23,8 @@ function stageRuntime(repositoryRoot,outputParent){
   });
   const html=files.find(file=>file.name==='index.html').bytes.toString('utf8');
   const refs=[...html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)].map(match=>match[1]);
-  for(const match of html.matchAll(/url\(\s*["']?([^\s"')]+)["']?\s*\)/gi))refs.push(match[1]);
+  // CSS url(...) is a token, not the suffix of a JS method such as createObjectURL.
+  for(const match of html.matchAll(/\burl\(\s*["']?([^\s"')]+)["']?\s*\)/gi))refs.push(match[1]);
   for(const ref of refs){
     if(/^(?:https?:|data:|mailto:|tel:|\/\/|#)/i.test(ref))continue;
     const name=ref.split(/[?#]/,1)[0].replace(/^\.\//,'');
