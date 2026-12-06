@@ -2406,10 +2406,197 @@ function addCount(t){counts[t]=(counts[t]||0)+1}
 function hit(o){if(o.removed||o.type==="spinach")return;if(o.type==="tiger"){score+=200;addCount("tiger");react(o,choice(MSG.tiger),"✨",8)}if(o.type==="bath"){score-=700;addCount("bath");react(o,choice(MSG.bath),"💦",7)}if(o.type==="clock"){startAt-=3000;addCount("clock");react(o,MSG.clock[0],"🌀",6)}if(o.type==="boy"){startAt+=3000;addCount("boy");react(o,MSG.boy[0],"⏱️",6)}if(o.type==="wifi"){addCount("wifi");react(o,choice(MSG.wifi),"🐯",7);wifiTigers()}remove(o)}
 function tapSpinach(x,y){for(const o of objects){if(o.removed||o.type!=="spinach")continue;const dx=o.x-x,dy=o.y-y;if(dx*dx+dy*dy<=(o.r+22)*(o.r+22)){score+=200;addCount("spinach");react(o,MSG.spinachTap[0],"🥬",7);remove(o);return true}}return false}
 function missObj(o){if(o.removed)return;if(o.type==="tiger"){drop++;score-=3000;playEffect("penalty");say("🐯 虎を落とした… -3000点");app.classList.add("red");setTimeout(()=>app.classList.remove("red"),700)}if(o.type==="boy"){startAt-=2000;playEffect("time");say("👦🏻 逃した… -2秒")}if(o.type==="wifi"){score-=3000;playEffect("penalty");say("🛜 配信できない！ -3000")}remove(o)}
-function reset(){
-    if (globalThis.location?.origin === "https://chameleonjp-lab.github.io") void import(/* @vite-ignore */ "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js").then(module => module.recordPlayStart("torani_yasashiku")).catch(() => {});
-    lockResultActions(false);mode="play";elapsed=0;score=0;drop=0;nextId=1;scoreSubmitted=false;lastSubmitInfo=null;rankState={active:"best",best:null,first:null};counts={tiger:0,bath:0,spinach:0,clock:0,boy:0,wifi:0};laneCounts={tiger:[0,0,0],bath:[0,0,0],spinach:[0,0,0]};objects.forEach(o=>o.el.remove());objects=[];fx.innerHTML="";special={boy15:false,boy30:false,boy45:false,wifi20:false,wifi40:false};timers={tiger:0,bath:400,spinach:900,clock:10000};player={x:W/2,y:H*.78,r:28,visible:false};tapStart=null;playerEl.classList.remove("active","touch");pauseBox.classList.add("hidden");app.dataset.warned="";startAt=performance.now();pauseAt=0;last=startAt;hud()}
-function start(){clearToraResultFile();home.classList.add("hidden");nameScreen.classList.add("hidden");result.classList.add("hidden");pauseBox.classList.add("hidden");copyStatus.textContent="";mode="countdown";count.classList.add("show");const s=["3","2","1","GO!"];let i=0;count.textContent=s[i];playEffect(i===3?"start":"countdown");const tick=()=>{i++;if(i>=s.length){count.classList.remove("show");reset();return}count.textContent=s[i];playEffect(i===3?"start":"countdown");setTimeout(tick,i===s.length-1?520:720)};setTimeout(tick,720)}
+function createPlayStartHandoffForGame(win) {
+  const START_COUNT_SLUG = "torani_yasashiku";
+  const keyPrefix = "torani_yasashiku:play-start-handoff:v1:";
+  const sharedURL = "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js";
+  const official = "https://chameleonjp-lab.github.io/toraniyasashiku/";
+  const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  
+  function createToraStartHandoff(win, {
+    enabled = win.location.origin + win.location.pathname.replace(/index\.html$/, "") === official,
+    now = Date.now,
+    load = attempt => import(/* @vite-ignore */ sharedURL + "?handoff=torani_yasashiku-v1-" + attempt),
+  } = {}) {
+    if (!enabled) return {record() {}, flush() {}};
+    const memory = new Map();
+    const createdHere = new Set();
+    const observedOnDisk = new Set();
+    let module;
+    let task;
+    let timer;
+    let retryAt = 0;
+    let failures = 0;
+    let imports = 0;
+    let followup = false;
+    function report(code) {
+      try { win.dispatchEvent(new win.CustomEvent("torani_yasashiku-count-warning", {detail:{code}})); } catch {}
+    }
+    function readReceipt(raw) {
+      if (raw === null) return null;
+      const parsed = JSON.parse(raw);
+      const startedAt = typeof parsed === "number" ? parsed : parsed?.startedAt;
+      if (!Number.isSafeInteger(startedAt) || startedAt < 0) throw new Error("Invalid start");
+      return {startedAt, legacyAttempted:parsed?.legacyAttempted === true};
+    }
+    function persist(id, receipt) {
+      try {
+        const serialized = JSON.stringify(receipt);
+        win.localStorage.setItem(keyPrefix + id, serialized);
+        if (win.localStorage.getItem(keyPrefix + id) !== serialized) return false;
+        observedOnDisk.add(id);
+        return true;
+      } catch { report("start_storage_write_failed"); }
+      return false;
+    }
+    function remember(id, receipt) {
+      const previous = memory.get(id);
+      observedOnDisk.add(id);
+      memory.set(id, {startedAt:previous?.startedAt ?? receipt.startedAt,
+        legacyAttempted:previous?.legacyAttempted === true || receipt.legacyAttempted});
+    }
+    function recover() {
+      try {
+        const storage = win.localStorage;
+        for (const key of Array.from({length:storage.length}, (_, pos) => storage.key(pos))) {
+          if (!key?.startsWith(keyPrefix)) continue;
+          const id = key.slice(keyPrefix.length);
+          try {
+            const receipt = readReceipt(storage.getItem(key));
+            if (pattern.test(id) && receipt) remember(id,receipt);
+            else if (receipt) report("invalid_start_retained");
+          } catch { report("invalid_start_retained"); }
+        }
+      } catch { report("start_storage_read_failed"); }
+    }
+    function record(existing) {
+      let id = existing;
+      try { if (!id) id = win.crypto.randomUUID(); } catch {}
+      if (!pattern.test(id ?? "")) { report("start_uuid_unavailable"); return; }
+      let raw = null;
+      try { raw = win.localStorage.getItem(keyPrefix + id); }
+      catch { report("start_storage_read_failed"); }
+      try {
+        const receipt = readReceipt(raw);
+        if (receipt) remember(id,receipt);
+      } catch { report("invalid_start_retained"); return; }
+      if (!memory.has(id)) {
+        const receipt = {startedAt:now(), legacyAttempted:false};
+        createdHere.add(id);
+        memory.set(id,receipt);
+        persist(id,receipt);
+      }
+      void flush();
+    }
+    async function legacyOnce(module,id) {
+      const attempt = () => {
+        try {
+          const persisted = readReceipt(win.localStorage.getItem(keyPrefix + id));
+          if (persisted) remember(id,persisted);
+          else if (!createdHere.has(id)) return;
+        } catch { if (!createdHere.has(id)) return; }
+        const receipt = memory.get(id);
+        if (!receipt || receipt.legacyAttempted) return;
+        // Mark before invoking: if this tab closes between them, retain the
+        // original and wait for a version that can confirm durable ownership.
+        const legacyReceipt = {...receipt,legacyAttempted:true};
+        // An unrecorded owner marker could cross into batching after a reload.
+        if (!persist(id,legacyReceipt)) return;
+        memory.set(id,legacyReceipt);
+        return module.recordPlayStart(START_COUNT_SLUG,{id,mode:"default",startedAt:receipt.startedAt});
+      };
+      if (win.navigator.locks?.request)
+        await win.navigator.locks.request(keyPrefix+id,{ifAvailable:true},lock=>lock ? attempt() : undefined);
+      else if (createdHere.has(id)) await attempt();
+    }
+    function arm() {
+      if (memory.size && win.navigator.onLine !== false)
+        timer = win.setTimeout(flush, Math.max(1000, retryAt-now()));
+    }
+    function flush() {
+      if (task) { followup = true; return task; }
+      win.clearTimeout(timer);
+      recover();
+      if (!memory.size || win.navigator.onLine === false) return;
+      if (now() < retryAt) { arm(); return; }
+      task = (async () => {
+        module ??= await load(imports);
+        if (typeof module.recordPlayStart !== "function") throw new Error("Shared handoff export unavailable");
+        if (module.PLAY_START_DURABLE_HANDOFF !== 1) {
+          // A one-argument module allocates a different UUID; it cannot
+          // safely claim this receipt and must not send it.
+          if (module.recordPlayStart.length < 2)
+            throw new Error("Shared stable UUID support unavailable");
+          for (const id of memory.keys()) {
+            try { await legacyOnce(module,id); }
+            catch { report("legacy_handoff_deferred"); }
+          }
+          throw new Error("Shared durable acknowledgement unavailable");
+        }
+        for (const id of memory.keys()) {
+          const handoff = async () => {
+            try {
+              const latest = readReceipt(win.localStorage.getItem(keyPrefix + id));
+              if (latest) remember(id,latest);
+              else if (observedOnDisk.has(id)) {
+                // Another tab already transferred this durable game copy. Do
+                // not submit stale memory with an outdated legacy-owner marker.
+                memory.delete(id);
+                createdHere.delete(id);
+                observedOnDisk.delete(id);
+                return;
+              }
+            } catch { report("start_storage_read_failed"); }
+            const receipt = memory.get(id);
+            if (!receipt) return;
+            const request = {id,mode:"default",startedAt:receipt.startedAt};
+            if (receipt.legacyAttempted) request.legacyOwned = true;
+            if (await module.recordPlayStart(START_COUNT_SLUG,request) !== true)
+              throw new Error("Shared durable acknowledgement unavailable");
+            // Clear only this copy, after the shared code proved durable ownership.
+            try { win.localStorage.removeItem(keyPrefix + id); }
+            catch { report("start_storage_cleanup_failed"); }
+            memory.delete(id);
+            createdHere.delete(id);
+            observedOnDisk.delete(id);
+          };
+          if (win.navigator.locks?.request)
+            await win.navigator.locks.request(keyPrefix+id,{ifAvailable:true},lock=>lock ? handoff() : undefined);
+          else await handoff();
+        }
+        failures = 0;
+        retryAt = 0;
+      })().catch(() => {
+        failures=Math.min(6,failures+1);
+        retryAt=now()+Math.min(15*60_000,15_000*2**failures);
+        // A failed module load can stick to its URL in the browser module map.
+        // A new URL is attempted only after the backoff (never per game frame).
+        imports++;
+        module=undefined;
+        report("start_handoff_deferred");
+      }).finally(() => {
+        task=undefined;
+        if (followup) { followup=false; void flush(); }
+        else arm();
+      });
+      return task;
+    }
+    win.addEventListener("online", flush);
+    win.addEventListener("pageshow", flush);
+    win.addEventListener("pagehide", flush);
+    void flush();
+    return {record, flush};
+  }
+  return createToraStartHandoff(win);
+}
+
+const playStartHandoff = createPlayStartHandoffForGame(window);
+
+let playCountdownEpoch=0;
+function reset(epoch){
+    if(mode!=="countdown"||epoch!==playCountdownEpoch)return;
+    lockResultActions(false);mode="play";elapsed=0;score=0;drop=0;nextId=1;scoreSubmitted=false;lastSubmitInfo=null;rankState={active:"best",best:null,first:null};counts={tiger:0,bath:0,spinach:0,clock:0,boy:0,wifi:0};laneCounts={tiger:[0,0,0],bath:[0,0,0],spinach:[0,0,0]};objects.forEach(o=>o.el.remove());objects=[];fx.innerHTML="";special={boy15:false,boy30:false,boy45:false,wifi20:false,wifi40:false};timers={tiger:0,bath:400,spinach:900,clock:10000};player={x:W/2,y:H*.78,r:28,visible:false};tapStart=null;playerEl.classList.remove("active","touch");pauseBox.classList.add("hidden");app.dataset.warned="";startAt=performance.now();pauseAt=0;last=startAt;hud();playStartHandoff.record()}
+function start(){const epoch=++playCountdownEpoch;clearToraResultFile();home.classList.add("hidden");nameScreen.classList.add("hidden");result.classList.add("hidden");pauseBox.classList.add("hidden");copyStatus.textContent="";mode="countdown";count.classList.add("show");const s=["3","2","1","GO!"];let i=0;count.textContent=s[i];playEffect(i===3?"start":"countdown");const tick=()=>{if(mode!=="countdown"||epoch!==playCountdownEpoch)return;i++;if(i>=s.length){count.classList.remove("show");reset(epoch);return}count.textContent=s[i];playEffect(i===3?"start":"countdown");setTimeout(tick,i===s.length-1?520:720)};setTimeout(tick,720)}
 function pause(){if(mode!=="play")return;mode="paused";unlockSound();playEffect("ui");pauseAt=performance.now();pauseBox.classList.remove("hidden");say("一時停止中")}function resume(){if(mode!=="paused")return;startAt+=performance.now()-pauseAt;pauseAt=0;mode="play";unlockSound();playEffect("ui");pauseBox.classList.add("hidden");say("再開！")}function retire(){if(mode!=="paused")return;pauseBox.classList.add("hidden");finish(false,true)}
 function update(dt){if(mode!=="play")return;elapsed=(performance.now()-startAt)/1000;if(elapsed>=G){elapsed=G;finish(false);return}msgTimer-=dt;if(msgTimer<=0)msg.classList.add("hide");const remain=G-elapsed;if(remain<=5&&!app.dataset.warned){app.dataset.warned="1";say("残り5秒！")}if(remain>5)app.dataset.warned="";timers.tiger-=dt;timers.bath-=dt;timers.spinach-=dt;timers.clock-=dt;if(timers.tiger<=0){add("tiger");timers.tiger=540}if(timers.bath<=0){add("bath");timers.bath=900}if(timers.spinach<=0){add("spinach");timers.spinach=1500}if(timers.clock<=0){addClockPair();timers.clock=10000}if(!special.boy15&&elapsed>=15){special.boy15=true;add("boy")}if(!special.boy30&&elapsed>=30){special.boy30=true;add("boy")}if(!special.boy45&&elapsed>=45){special.boy45=true;add("boy")}if(!special.wifi20&&elapsed>=20){special.wifi20=true;add("wifi")}if(!special.wifi40&&elapsed>=40){special.wifi40=true;add("wifi")}for(const o of [...objects]){if(o.removed)continue;o.age+=dt;o.x+=o.vx*dt/1000;o.y+=o.vy*dt/1000;if(o.type==="spinach"){o.y=H-o.r-16;o.tick+=dt;if(o.tick>=1500){o.tick=0;score-=600;playEffect("penalty");say(MSG.spinachPenalty[0]+" -600");text(o.x,o.y,MSG.spinachPenalty[0])}}if(o.blinkMs)o.el.classList.toggle("blink",!active(o));if(o.type!=="spinach"&&active(o)&&collide(o)){hit(o);continue}if(o.type==="tiger"&&o.y-o.r>H+10){missObj(o);continue}if(o.type==="bath"&&o.y-o.r>H+10){remove(o);continue}if(o.type==="clock"&&o.x-o.r>W+10){remove(o);continue}if(o.type==="boy"&&o.x+o.r<-10){missObj(o);continue}if(o.type==="wifi"&&o.y+o.r<-10){missObj(o);continue}place(o)}objects=objects.filter(o=>!o.removed);hud()}
 function rank(){if(score<0)return["所詮文字","なぜか虎より言葉が荒れています。","😵","rating0"];if(score<=17000)return["文字ども","まだ虎に優しくできる余地があります。","🐯","rating1"];if(score<=18000)return["リスナー","虎の気持ちが少し分かってきました。","🐯","rating2"];if(score<=20000)return["優秀リスナー候補","かなり優しくできています。","✨","rating3"];return["優秀リスナー","虎も安心して近づいてきます。","🏆","rating4"]}
