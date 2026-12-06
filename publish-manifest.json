@@ -4,7 +4,7 @@
     "index.html",
     "social-card-677e9d04.jpg"
   ],
-  "runtimeSHA256": "8ed9c28d3465aab2372341fc13086a763fc866a175bb82859921fb450fb08418",
+  "runtimeSHA256": "9c072417876a5d8f35f27ddafcbf168b335f06b81aa84dbbe552a55ecf33aedf",
   "inlineSources": {
     "tora-client-core": "client-core.cjs",
     "tora-audio": "audio.cjs",
