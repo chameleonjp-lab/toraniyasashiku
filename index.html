@@ -2588,7 +2588,7 @@ function sendToraResultFile(){
   if(!toraFile){toraFiles.open=true;if(toraFailed)window.open(toraX.href,"_blank","noopener,noreferrer");return;}
   const expected=toraGeneration, payload={files:[toraFile.native],text:toraText,url:url()};
   let can=false;
-  try{can=!!toraFile.native&&typeof navigator.share==="function"&&navigator.canShare?.({files:payload.files})===true;}catch{}
+  try{can=!!toraFile.native&&typeof navigator.share==="function"&&navigator.canShare?.({files:payload.files})===true&&navigator.canShare(payload)===true;}catch{}
   if(!can){toraFiles.open=true;toraSave.click();window.open(toraX.href,"_blank","noopener,noreferrer");return;}
   toraBusy=true;
   const settle=error=>{if(expected!==toraGeneration)return;toraBusy=false;if(error&&error.name!=="AbortError")toraFiles.open=true;};
