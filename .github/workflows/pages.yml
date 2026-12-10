@@ -40,7 +40,6 @@ jobs:
           PLAYWRIGHT_MODULE="$tools/node_modules/playwright" node tests/play-start-handoff-isolation.browser.mjs
           printf 'PLAYWRIGHT_MODULE=%s\n' "$tools/node_modules/playwright" >> "$GITHUB_ENV"
       - name: Copy only the verified runtime into a new temporary directory
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: package
         run: node scripts/package-pages.cjs
       - name: Verify real starts and pause/resume in the packaged game
