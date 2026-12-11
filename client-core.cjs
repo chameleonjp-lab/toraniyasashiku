@@ -14,7 +14,7 @@
     ['vi','Tiếng Việt','vi-VN'],['th','ไทย','th-TH']
   ].map(Object.freeze));
   const publicUrl = 'https://chameleonjp-lab.github.io/toraniyasashiku/';
-  const rankingUrl = 'https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=torani_yasashiku';
+  const rankingUrl = (globalThis.location?.origin === "https://chameleonjp.com" ? 'https://chameleonjp.com/chameleonjp_lab/ranking.html?game=torani_yasashiku' : 'https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=torani_yasashiku');
   const tags = '#虎に優しく #ゲーム制作';
   const messages = Object.freeze({
     ja:['「虎に優しく」残り60秒から開始！指で手を動かし虎を受け止めよう。','「虎に優しく」で {score} 点！'],
