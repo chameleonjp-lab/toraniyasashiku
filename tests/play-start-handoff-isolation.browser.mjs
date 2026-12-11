@@ -128,6 +128,8 @@ try {
  const coldRetry=await delayed.evaluate(async({key,t,backupDb})=>{
    const coldKey=key.replace(key.split(':').at(-1),'44444444-4444-4444-8444-444444444444');
    const id=coldKey.split(':').at(-1);
+   const independent='55555555-5555-4555-8555-555555555555';
+   localStorage.setItem(coldKey.replace(id,independent),JSON.stringify({startedAt:t+3500,legacyAttempted:false}));
    await new Promise((resolve,reject)=>{
      const open=indexedDB.open(backupDb,1);
      open.onerror=()=>reject(open.error);
@@ -139,7 +141,8 @@ try {
    });
    let denied=true, time=t+5000, n=0;
    const calls=[], timers=new Map();
-   const receiver=Object.assign(()=>false,{durable:async(slug,record)=>{calls.push({slug,...record});return true;}});
+   const accept=async(slug,record)=>{calls.push({slug,...record});return true;};
+   const receiver=Object.assign(accept,{durable:accept});
    const host={IDBKeyRange,setTimeout(fn,delay){timers.set(++n,{fn,delay});return n;},clearTimeout(id){timers.delete(id);}};
    Object.defineProperty(host,'indexedDB',{enumerable:true,get(){return window.getColdIndexedDB();}});
    window.getColdIndexedDB=()=>{if(denied)throw new DOMException('temporary denial','SecurityError');return indexedDB;};
@@ -159,7 +162,7 @@ try {
    time+=1;
    for(const [k,{fn}] of [...timers]){timers.delete(k);await fn();}
    await client.flush();
-   return {id,before,arms,calls,early,originalTimer,afterFirst,beforeSecond,remainingTimers:timers.size};
+   return {id,independent,before,arms,calls,early,originalTimer,afterFirst,beforeSecond,remainingTimers:timers.size};
  },{key,backupDb,t});
  assert.deepEqual(coldRetry.before,[]);
  assert.deepEqual(coldRetry.arms,[30000]);
@@ -167,7 +170,10 @@ try {
  assert.deepEqual(coldRetry.afterFirst,[0,30000]);
  assert.equal(coldRetry.beforeSecond,0);
  assert.equal(coldRetry.remainingTimers,0);
- assert.deepEqual(coldRetry.calls,[{slug:'torani_yasashiku',id:coldRetry.id,mode:'default',startedAt:t,legacyOwned:true}]);
+ assert.deepEqual(coldRetry.calls.toSorted((a,b)=>a.startedAt-b.startedAt),[
+   {slug:'torani_yasashiku',id:coldRetry.id,mode:'default',startedAt:t,legacyOwned:true},
+   {slug:'torani_yasashiku',id:coldRetry.independent,mode:'default',startedAt:t+3500},
+ ]);
  await delayed.close();
  const afterAck=await compound.newPage();
  await afterAck.goto(origin);
