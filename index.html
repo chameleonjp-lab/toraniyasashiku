@@ -172,7 +172,7 @@ function validateNormalScoreAck8(data, expected) {
     ['vi','Tiếng Việt','vi-VN'],['th','ไทย','th-TH']
   ].map(Object.freeze));
   const publicUrl = 'https://chameleonjp-lab.github.io/toraniyasashiku/';
-  const rankingUrl = 'https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=torani_yasashiku';
+  const rankingUrl = (globalThis.location?.origin === "https://chameleonjp.com" ? 'https://chameleonjp.com/chameleonjp_lab/ranking.html?game=torani_yasashiku' : 'https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=torani_yasashiku');
   const tags = '#虎に優しく #ゲーム制作';
   const messages = Object.freeze({
     ja:['「虎に優しく」残り60秒から開始！指で手を動かし虎を受け止めよう。','「虎に優しく」で {score} 点！'],
@@ -2409,8 +2409,8 @@ function missObj(o){if(o.removed)return;if(o.type==="tiger"){drop++;score-=3000;
 function createPlayStartHandoffForGame(win) {
   const START_COUNT_SLUG = "torani_yasashiku";
   const keyPrefix = "torani_yasashiku:play-start-handoff:v1:";
-  const sharedURL = "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js";
-  const official = "https://chameleonjp-lab.github.io/toraniyasashiku/";
+  const sharedURL = (globalThis.location?.origin === "https://chameleonjp.com" ? "https://chameleonjp.com/chameleonjp_lab/play-start.js" : "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js");
+  const officialPath = "/toraniyasashiku/";
   const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   
   // This database contains only fixed start UUIDs/timestamps. No ranking data.
@@ -2478,7 +2478,7 @@ function createPlayStartHandoffForGame(win) {
   }
 
   function createToraStartHandoff(win, {
-    enabled = win.location.origin + win.location.pathname.replace(/index\.html$/, "") === official,
+    enabled = (win.location.origin === "https://chameleonjp-lab.github.io" || win.location.origin === "https://chameleonjp.com") && win.location.pathname.replace(/index\.html$/, "") === officialPath,
     now = Date.now,
     load = attempt => import(/* @vite-ignore */ sharedURL + "?handoff=torani_yasashiku-v1-" + attempt),
   } = {}) {
@@ -3015,4 +3015,11 @@ wireAudioSettings();wireAudioLifecycle();
 playerNameInput.value=savedName();
 setupHome();refreshLanguage();resize();hud();requestAnimationFrame(loop);
 })();
-</script></body></html>
+</script><script>
+if (globalThis.location?.origin === "https://chameleonjp.com") {
+  for (const link of document.querySelectorAll('a[href^="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html"]')) {
+    link.href = location.origin + link.pathname + link.search + link.hash;
+  }
+}
+</script>
+</body></html>
