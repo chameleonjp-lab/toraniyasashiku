@@ -88,3 +88,37 @@ for(const kind of ['timer','pagehide','indexeddb request in flight'])test('local
  else for(const [n,fn] of [...callbacks]){callbacks.delete(n);fn();}
  assert.equal(rows.get(prefix+a),raw(981));assert.equal(callbacks.size,0);assert.equal(loads,0);
 });
+
+for (const hiddenAt of [1,4]) test('hidden countdown tick '+hiddenAt+' waits for foreground without consuming the game clock',()=>{
+  const queue=[], wake=new EventTarget(), seen=[];
+  let now=100;
+  const noop=()=>{},el={classList:{add:noop,remove:noop}};
+  const c={home:el,nameScreen:el,result:el,pauseBox:el,count:el,playerEl:el,copyStatus:{},
+    document:wake,mode:"home",objects:[],fx:{},app:{dataset:{}},W:390,H:844,
+    clearToraResultFile:noop,playEffect:noop,lockResultActions:noop,hud:noop,
+    performance:{now:()=>now},setTimeout:(fn,ms)=>queue.push([fn,ms]),
+    playStartHandoff:{record:()=>seen.push(now)},say:noop,unlockSound:noop};
+  const begin=html.indexOf('let playCountdownEpoch='),end=html.indexOf('function update(dt)',begin);
+  assert.ok(begin>=0&&end>begin);
+  vm.runInNewContext(html.slice(begin,end),c);
+  const fire=()=>{const [fn,ms]=queue.shift();now+=ms;fn();return fn;};
+  const change=hidden=>{wake.hidden=hidden;wake.dispatchEvent(new Event('visibilitychange'));};
+  c.start();
+  for(let i=1;i<hiddenAt;i++)fire();
+  const word=el.textContent;
+  wake.hidden=true;
+  const old=fire();
+  change(true);
+  assert.equal(c.mode,'countdown');assert.equal(el.textContent,word);
+  assert.deepEqual(seen,[]);assert.equal(queue.length,0);
+  now+=65000;
+  change(false);change(false);
+  for(let i=hiddenAt;i<4;i++)fire();
+  assert.deepEqual(seen,[now]);assert.equal(c.startAt,now);
+  assert.equal(c.mode,'play');assert.equal(queue.length,0);
+  c.pause();now+=400;c.resume();change(false);
+  assert.equal(c.startAt,now);assert.equal(seen.length,1);
+  c.start();old();assert.equal(c.mode,'countdown');assert.equal(el.textContent,'3');
+  for(let i=0;i<4;i++)fire();
+  assert.equal(seen.length,2);assert.equal(queue.length,0);
+});
