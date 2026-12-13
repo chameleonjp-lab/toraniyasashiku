@@ -2832,18 +2832,49 @@ function wakeCountdown(){
 window.addEventListener("pagehide",()=>{countdownAway=true});
 window.addEventListener("pageshow",()=>{countdownAway=false;wakeCountdown()});
 document.addEventListener("visibilitychange",wakeCountdown);
+// Hands can move before the first tiger. Wait for the input surface, not a spawn or a tap.
+let fieldEpoch=0,nextFieldCheck=0;
+function fieldReachable(){
+  for(const el of [app,game]){
+    const css=getComputedStyle(el);
+    if(css.visibility!=="visible"||Number(css.opacity)===0)return false;
+  }
+  const a=app.getBoundingClientRect(),g=game.getBoundingClientRect(),v=window.visualViewport;
+  const x=Math.max(a.left,g.left,v?v.offsetLeft:0),y=Math.max(a.top,g.top,v?v.offsetTop:0);
+  const w=Math.min(a.right,g.right,v?v.offsetLeft+v.width:window.innerWidth)-x;
+  const h=Math.min(a.bottom,g.bottom,v?v.offsetTop+v.height:window.innerHeight)-y;
+  if(!(w>0&&h>0))return false;
+  for(const u of [.5,.25,.75])for(const f of [.5,.25,.75]){
+    const hit=document.elementFromPoint(x+w*u,y+h*f);
+    if(hit&&game.contains(hit)&&!hit.closest("button"))return true;
+  }
+  return false;
+}
 function reset(epoch){
     if(mode!=="countdown"||epoch!==playCountdownEpoch)return;
     lockResultActions(false);mode="play";elapsed=0;score=0;drop=0;nextId=1;scoreSubmitted=false;lastSubmitInfo=null;rankState={active:"best",best:null,first:null};counts={tiger:0,bath:0,spinach:0,clock:0,boy:0,wifi:0};laneCounts={tiger:[0,0,0],bath:[0,0,0],spinach:[0,0,0]};objects.forEach(o=>o.el.remove());objects=[];fx.innerHTML="";special={boy15:false,boy30:false,boy45:false,wifi20:false,wifi40:false};timers={tiger:0,bath:400,spinach:900,clock:10000};player={x:W/2,y:H*.78,r:28,visible:false};tapStart=null;playerEl.classList.remove("active","touch");pauseBox.classList.add("hidden");app.dataset.warned="";startAt=performance.now();pauseAt=0;last=startAt;hud();playStartHandoff.record()}
 function start(){const epoch=++playCountdownEpoch;deferredTick=null;clearToraResultFile();home.classList.add("hidden");nameScreen.classList.add("hidden");result.classList.add("hidden");pauseBox.classList.add("hidden");copyStatus.textContent="";mode="countdown";count.classList.add("show");const s=["3","2","1","GO!"];let i=0;count.textContent=s[i];playEffect(i===3?"start":"countdown");const tick=()=>{
   if(mode!=="countdown"||epoch!==playCountdownEpoch)return;
   if(countdownAway||document.hidden){deferredTick=tick;return;}
-  i++;if(i>=s.length){count.classList.remove("show");reset(epoch);return}count.textContent=s[i];playEffect(i===3?"start":"countdown");setTimeout(tick,i===s.length-1?520:720)};setTimeout(tick,720)}
+  i++;if(i>=s.length){fieldEpoch=epoch;nextFieldCheck=performance.now();return}count.textContent=s[i];playEffect(i===3?"start":"countdown");setTimeout(tick,i===s.length-1?520:720)};setTimeout(tick,720)}
 function pause(){if(mode!=="play")return;mode="paused";unlockSound();playEffect("ui");pauseAt=performance.now();pauseBox.classList.remove("hidden");say("一時停止中")}function resume(){if(mode!=="paused")return;startAt+=performance.now()-pauseAt;pauseAt=0;mode="play";unlockSound();playEffect("ui");pauseBox.classList.add("hidden");say("再開！")}function retire(){if(mode!=="paused")return;pauseBox.classList.add("hidden");finish(false,true)}
 function update(dt){if(mode!=="play")return;elapsed=(performance.now()-startAt)/1000;if(elapsed>=G){elapsed=G;finish(false);return}msgTimer-=dt;if(msgTimer<=0)msg.classList.add("hide");const remain=G-elapsed;if(remain<=5&&!app.dataset.warned){app.dataset.warned="1";say("残り5秒！")}if(remain>5)app.dataset.warned="";timers.tiger-=dt;timers.bath-=dt;timers.spinach-=dt;timers.clock-=dt;if(timers.tiger<=0){add("tiger");timers.tiger=540}if(timers.bath<=0){add("bath");timers.bath=900}if(timers.spinach<=0){add("spinach");timers.spinach=1500}if(timers.clock<=0){addClockPair();timers.clock=10000}if(!special.boy15&&elapsed>=15){special.boy15=true;add("boy")}if(!special.boy30&&elapsed>=30){special.boy30=true;add("boy")}if(!special.boy45&&elapsed>=45){special.boy45=true;add("boy")}if(!special.wifi20&&elapsed>=20){special.wifi20=true;add("wifi")}if(!special.wifi40&&elapsed>=40){special.wifi40=true;add("wifi")}for(const o of [...objects]){if(o.removed)continue;o.age+=dt;o.x+=o.vx*dt/1000;o.y+=o.vy*dt/1000;if(o.type==="spinach"){o.y=H-o.r-16;o.tick+=dt;if(o.tick>=1500){o.tick=0;score-=600;playEffect("penalty");say(MSG.spinachPenalty[0]+" -600");text(o.x,o.y,MSG.spinachPenalty[0])}}if(o.blinkMs)o.el.classList.toggle("blink",!active(o));if(o.type!=="spinach"&&active(o)&&collide(o)){hit(o);continue}if(o.type==="tiger"&&o.y-o.r>H+10){missObj(o);continue}if(o.type==="bath"&&o.y-o.r>H+10){remove(o);continue}if(o.type==="clock"&&o.x-o.r>W+10){remove(o);continue}if(o.type==="boy"&&o.x+o.r<-10){missObj(o);continue}if(o.type==="wifi"&&o.y+o.r<-10){missObj(o);continue}place(o)}objects=objects.filter(o=>!o.removed);hud()}
 function rank(){if(score<0)return["所詮文字","なぜか虎より言葉が荒れています。","😵","rating0"];if(score<=17000)return["文字ども","まだ虎に優しくできる余地があります。","🐯","rating1"];if(score<=18000)return["リスナー","虎の気持ちが少し分かってきました。","🐯","rating2"];if(score<=20000)return["優秀リスナー候補","かなり優しくできています。","✨","rating3"];return["優秀リスナー","虎も安心して近づいてきます。","🏆","rating4"]}
 function finish(gameOver=false,retired=false){if(mode!=="play"&&mode!=="paused")return;mode="result";resultRetired=retired;playEffect("finish");if(score>high){high=Math.round(score);saveHigh(high);homeBest.textContent=fmt(high)}hud();const[r,c,e]=rank();result.classList.remove("hidden");resultLabel.textContent=retired?"RETIRED":"RESULT";resultTitle.textContent=retired?"リタイア":r;resultEmoji.textContent=retired?"🏳️":e;const finishParticipation=playParticipation;lockResultActions(true);renderResultExtra();submitScoreOnce().then(()=>{if(playParticipation===finishParticipation&&mode==="result")return loadRankings()}).finally(()=>{if(playParticipation!==finishParticipation||mode!=="result")return;lockResultActions(false);renderResultExtra()})}
-function loop(t){if(!last)last=t;const dt=Math.min(34,t-last);last=t;update(dt);requestAnimationFrame(loop)}
+function loop(t){
+  if(!last)last=t;const dt=Math.min(34,t-last);last=t;update(dt);
+  if(fieldEpoch&&mode==="countdown"&&fieldEpoch===playCountdownEpoch&&
+     !document.hidden&&!countdownAway&&t>=nextFieldCheck){
+    nextFieldCheck=t+200;
+    if(fieldReachable()){
+      resize();
+      count.classList.remove("show");
+      reset(fieldEpoch);
+      fieldEpoch=0;
+    }
+  }
+  requestAnimationFrame(loop);
+}
 function pos(ev){const touch=ev.touches&&ev.touches[0]?ev.touches[0]:ev.changedTouches&&ev.changedTouches[0]?ev.changedTouches[0]:ev,rect=app.getBoundingClientRect();return{x:clamp(touch.clientX-rect.left,0,W),y:clamp(touch.clientY-rect.top,0,H)}}
 function down(ev){if(ev.target&&ev.target.closest&&ev.target.closest("button"))return;if(mode!=="play")return;ev.preventDefault();const p=pos(ev);tapStart={x:p.x,y:p.y,t:Date.now()};player.x=p.x;player.y=p.y;player.visible=true;playerEl.classList.add("active","touch");placePlayer()}function move(ev){if(ev.target&&ev.target.closest&&ev.target.closest("button"))return;if(mode!=="play")return;ev.preventDefault();const p=pos(ev);player.x=p.x;player.y=p.y;player.visible=true;playerEl.classList.add("active");placePlayer()}function up(ev){if(ev.target&&ev.target.closest&&ev.target.closest("button"))return;if(mode!=="play")return;const p=pos(ev);player.x=p.x;player.y=p.y;playerEl.classList.remove("touch");placePlayer();if(tapStart){const dx=p.x-tapStart.x,dy=p.y-tapStart.y,dist=Math.sqrt(dx*dx+dy*dy),dur=Date.now()-tapStart.t;if(dist<16&&dur<260)tapSpinach(p.x,p.y)}tapStart=null}
 function bind(el,fn){if(!el)return;let lt=0;el.addEventListener("touchend",e=>{e.preventDefault();lt=Date.now();fn(e)},{passive:false});el.addEventListener("click",e=>{if(Date.now()-lt<650)return;fn(e)})}
