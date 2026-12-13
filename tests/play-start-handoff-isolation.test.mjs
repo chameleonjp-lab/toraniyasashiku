@@ -89,12 +89,15 @@ for(const kind of ['timer','pagehide','indexeddb request in flight'])test('local
  assert.equal(rows.get(prefix+a),raw(981));assert.equal(callbacks.size,0);assert.equal(loads,0);
 });
 
-for (const hiddenAt of [1,4]) test('hidden countdown tick '+hiddenAt+' waits for foreground without consuming the game clock',()=>{
+for (const scenario of ['early','GO','pagehide-first','pageshow-only','pageshow-hidden']) test('wait for playable foreground: '+scenario,()=>{
+  const hiddenAt=scenario==='early'?1:4;
+  const navigation=scenario.startsWith('page');
+  const page=new EventTarget();
   const queue=[], wake=new EventTarget(), seen=[];
   let now=100;
   const noop=()=>{},el={classList:{add:noop,remove:noop}};
   const c={home:el,nameScreen:el,result:el,pauseBox:el,count:el,playerEl:el,copyStatus:{},
-    document:wake,mode:"home",objects:[],fx:{},app:{dataset:{}},W:390,H:844,
+    window:page,document:wake,mode:"home",objects:[],fx:{},app:{dataset:{}},W:390,H:844,
     clearToraResultFile:noop,playEffect:noop,lockResultActions:noop,hud:noop,
     performance:{now:()=>now},setTimeout:(fn,ms)=>queue.push([fn,ms]),
     playStartHandoff:{record:()=>seen.push(now)},say:noop,unlockSound:noop};
@@ -106,12 +109,20 @@ for (const hiddenAt of [1,4]) test('hidden countdown tick '+hiddenAt+' waits for
   c.start();
   for(let i=1;i<hiddenAt;i++)fire();
   const word=el.textContent;
-  wake.hidden=true;
+  if(navigation)page.dispatchEvent(new Event("pagehide"));
+  if(scenario!=="pagehide-first")wake.hidden=true;
   const old=fire();
   change(true);
   assert.equal(c.mode,'countdown');assert.equal(el.textContent,word);
   assert.deepEqual(seen,[]);assert.equal(queue.length,0);
   now+=65000;
+  if(navigation){
+    if(scenario!=='pageshow-hidden')wake.hidden=false;
+    page.dispatchEvent(new Event('pageshow'));
+    if(wake.hidden)assert.equal(c.mode,'countdown');
+    else assert.deepEqual(seen,[now]);
+    page.dispatchEvent(new Event('pageshow'));
+  }
   change(false);change(false);
   for(let i=hiddenAt;i<4;i++)fire();
   assert.deepEqual(seen,[now]);assert.equal(c.startAt,now);
