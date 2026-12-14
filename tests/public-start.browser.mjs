@@ -7,7 +7,7 @@ const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 assert.ok(process.env.PUBLIC_RUNTIME, 'Pass the actual Pages artifact directory');
 const staged=resolve(process.env.PUBLIC_RUNTIME);
-const official='https://chameleonjp-lab.github.io';
+const official='https://chameleonjp.com';
 const prefix='/toraniyasashiku/';
 const mockLab='/chameleonjp_lab/play-start.js';
 const assets=new Set(['index.html','social-card-677e9d04.jpg']);
@@ -15,6 +15,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
 try {
  const context=await browser.newContext({viewport:{width:402,height:700},locale:'ja-JP',serviceWorkers:'block'});
+ await context.routeWebSocket('**/*',socket=>socket.close());
  await context.route('**/*',async route=>{
    const url=new URL(route.request().url());
    if(url.origin!==official || route.request().method()!=='GET')return route.abort();
@@ -37,7 +38,27 @@ try {
    await page.clock.runFor(50);
    assert.equal(await page.locator('#count.show').isVisible(),true,'countdown is active');
    assert.equal((await received()).length,expected-1,'countdown does not count');
-   await page.clock.runFor(3100);
+   if(expected===1){
+     const zero=await page.addStyleTag({content:'#game {width:0!important}'});
+     await page.clock.runFor(3100);
+     assert.equal((await page.locator('#game').boundingBox())?.width??0,0);
+     assert.equal(await page.locator('#count.show').isVisible(),true);
+     await page.evaluate(()=>{
+       const cover=document.createElement('div');
+       cover.id='fixtureCover';cover.style.cssText='position:fixed;inset:0;z-index:999';
+       document.body.appendChild(cover);
+     });
+     await zero.evaluate(el=>el.remove());
+     await page.clock.fastForward(65000);
+     assert.deepEqual(await received(),[]);
+     assert.equal(await page.locator('#count.show').isVisible(),true);
+     assert.equal(await page.locator('#result').isVisible(),false);
+     await page.locator('#fixtureCover').evaluate(el=>el.remove());
+     await page.clock.runFor(300);
+     await page.mouse.click(200,300);
+     assert.equal(await page.locator('#player').isVisible(),true);
+     assert.ok(Number(await page.locator('#time').textContent())>59);
+   }else await page.clock.runFor(3100);
    assert.equal(await page.locator('#count.show').count(),0,'the countdown finished');
    await page.waitForFunction(n=>(window.fixtureReceipts??[]).length>=n,expected,{timeout:1500})
     .catch(()=>assert.fail('playable game did not forward its real start'));

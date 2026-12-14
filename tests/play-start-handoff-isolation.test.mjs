@@ -88,3 +88,108 @@ for(const kind of ['timer','pagehide','indexeddb request in flight'])test('local
  else for(const [n,fn] of [...callbacks]){callbacks.delete(n);fn();}
  assert.equal(rows.get(prefix+a),raw(981));assert.equal(callbacks.size,0);assert.equal(loads,0);
 });
+
+
+function board(c){
+  const rect={left:0,top:0,right:390,bottom:844};
+  Object.assign(c.window,{innerWidth:390,innerHeight:844});
+  c.app.getBoundingClientRect=()=>rect;
+  c.game={closest:()=>null,getBoundingClientRect:()=>rect,contains:node=>node===c.game};
+  c.document.elementFromPoint=()=>c.game;
+  c.getComputedStyle=()=>({visibility:'visible',opacity:'1'});
+  c.requestAnimationFrame=()=>{};
+  c.resize=()=>{};
+  c.last=0;
+  return rect;
+}
+
+for (const scenario of ['early','GO','pagehide-first','pageshow-only','pageshow-hidden']) test('wait for playable foreground: '+scenario,()=>{
+  const hiddenAt=scenario==='early'?1:4;
+  const navigation=scenario.startsWith('page');
+  const page=new EventTarget();
+  const queue=[], wake=new EventTarget(), seen=[];
+  let now=100;
+  const noop=()=>{},el={classList:{add:noop,remove:noop}};
+  const c={home:el,nameScreen:el,result:el,pauseBox:el,count:el,playerEl:el,copyStatus:{},
+    window:page,document:wake,mode:"home",objects:[],fx:{},app:{dataset:{}},W:390,H:844,
+    clearToraResultFile:noop,playEffect:noop,lockResultActions:noop,hud:noop,
+    performance:{now:()=>now},setTimeout:(fn,ms)=>queue.push([fn,ms]),
+    playStartHandoff:{record:()=>seen.push(now)},say:noop,unlockSound:noop};
+  const begin=html.indexOf('let playCountdownEpoch='),end=html.indexOf('function update(dt)',begin);
+  assert.ok(begin>=0&&end>begin);
+  board(c);
+  c.update=noop;
+  vm.runInNewContext(html.slice(begin,end)+html.slice(html.indexOf('function loop(t)'),html.indexOf('function pos(ev)')),c);
+  const fire=()=>{const [fn,ms]=queue.shift();now+=ms;fn();return fn;};
+  const change=hidden=>{wake.hidden=hidden;wake.dispatchEvent(new Event('visibilitychange'));};
+  c.start();
+  for(let i=1;i<hiddenAt;i++)fire();
+  const word=el.textContent;
+  if(navigation)page.dispatchEvent(new Event("pagehide"));
+  if(scenario!=="pagehide-first")wake.hidden=true;
+  const old=fire();
+  change(true);
+  assert.equal(c.mode,'countdown');assert.equal(el.textContent,word);
+  assert.deepEqual(seen,[]);assert.equal(queue.length,0);
+  now+=65000;
+  if(navigation){
+    if(scenario!=='pageshow-hidden')wake.hidden=false;
+    page.dispatchEvent(new Event('pageshow'));
+    if(wake.hidden)assert.equal(c.mode,'countdown');
+    else {c.loop(now);assert.deepEqual(seen,[now]);}
+    page.dispatchEvent(new Event('pageshow'));
+  }
+  change(false);change(false);
+  for(let i=hiddenAt;i<4;i++)fire();
+  c.loop(now);
+  assert.deepEqual(seen,[now]);assert.equal(c.startAt,now);
+  assert.equal(c.mode,'play');assert.equal(queue.length,0);
+  c.pause();now+=400;c.resume();change(false);
+  assert.equal(c.startAt,now);assert.equal(seen.length,1);
+  c.start();old();assert.equal(c.mode,'countdown');assert.equal(el.textContent,'3');
+  for(let i=0;i<4;i++)fire();
+  c.loop(now);
+  assert.equal(seen.length,2);assert.equal(queue.length,0);
+});
+
+for(const fault of ['no frame','width','height','covered','transparent','outside','pagehide'])test('first usable hand area: '+fault,()=>{
+  const page=new EventTarget(),doc=new EventTarget(),queue=[],seen=[],finished=[];
+  let now=100;
+  const noop=()=>{},el={classList:{add:noop,remove:noop},style:{}};
+  const c={window:page,document:doc,home:el,nameScreen:el,result:el,pauseBox:el,count:el,playerEl:el,
+    copyStatus:{},mode:"home",objects:[],fx:{},app:{dataset:{}},W:390,H:844,G:60,msg:el,msgTimer:0,
+    clearToraResultFile:noop,playEffect:noop,lockResultActions:noop,hud:noop,add:noop,say:noop,unlockSound:noop,
+    performance:{now:()=>now},setTimeout:(fn,ms)=>queue.push([fn,ms]),clamp:(n,a,b)=>Math.max(a,Math.min(n,b)),
+    playStartHandoff:{record:()=>seen.push(now)},finish:()=>finished.push(now)};
+  const rect=board(c);
+  const part=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+  vm.runInNewContext(part('let playCountdownEpoch=','function rank()')+
+    part('function loop(t)','function bind(el,fn)')+part('function placePlayer()','function remove(o)'),c);
+  const touch=()=>c.down({target:c.game,preventDefault:noop,touches:[{clientX:150,clientY:21}]});
+  c.start();
+  for(const ms of [720,720,720,520]){
+    const [fn,t]=queue.shift();assert.equal(t,ms);now+=t;fn();
+  }
+  if(fault==='width')rect.right=0;
+  if(fault==='height')rect.bottom=0;
+  if(fault==='outside')rect.top=850;
+  if(fault==='covered')doc.elementFromPoint=()=>el;
+  if(fault==='transparent')c.getComputedStyle=()=>({visibility:'visible',opacity:'0'});
+  if(fault==='pagehide')page.dispatchEvent(new Event('pagehide'));
+  if(fault!=='no frame')c.loop(now);
+  touch();
+  now+=65000;
+  if(fault==='no frame')doc.hidden=true;
+  c.loop(now);
+  assert.deepEqual({starts:seen.length,finished:finished.length,hand:!!c.player?.visible},
+    {starts:0,finished:0,hand:false});
+  board(c);
+  page.visualViewport={offsetLeft:140,offsetTop:10,width:72,height:45};
+  doc.elementFromPoint=(x,y)=>x>140&&x<212&&y>10&&y<55?c.game:null;
+  doc.hidden=true;page.dispatchEvent(new Event('pageshow'));c.loop(now);
+  assert.equal(seen.length,0);
+  doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));now+=250;c.loop(now);
+  assert.deepEqual(seen,[now]);assert.equal(c.startAt,now);assert.equal(c.elapsed,0);
+  touch();assert.equal(c.player.visible,true);assert.equal(c.player.x,150);
+  now+=100;c.loop(now);assert.equal(c.elapsed,.1);assert.equal(seen.length,1);
+});
